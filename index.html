@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Text Farm</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --text: #e5e7eb;
+      --accent: #38bdf8;
+      --money: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --soil: #3f3f46;
+      --tile: #1f2937;
+      --tile-border: #334155;
+      --tile-sel: #2563eb;
+      --good: #10b981;
+      --mid: #f59e0b;
+      --low: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: linear-gradient(180deg, #0b1023 0%, var(--bg) 50%, #0b1023 100%);
+      color: var(--text);
+    }
+    header {
+      padding: 16px; border-bottom: 1px solid #1f2937; background: rgba(17,24,39,0.75); backdrop-filter: blur(6px);
+      display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+    }
+    header h1 { margin: 0; font-size: 20px; }
+    .stat { display: inline-flex; align-items: center; gap: 8px; background: #0b1324; padding: 8px 12px; border: 1px solid #1f2937; border-radius: 8px; }
+    .money { color: var(--money); }
+    .time { color: var(--accent); }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, select {
+      background: #0b1324; color: var(--text); border: 1px solid #1f2937; padding: 8px 12px; border-radius: 8px; cursor: pointer;
+    }
+    button:hover, select:hover { border-color: var(--accent); }
+    button.primary { background: #0d1b3a; border-color: var(--accent); }
+    main { display: grid; grid-template-columns: 320px 1fr 320px; gap: 16px; padding: 16px; }
+    .panel {
+      background: var(--panel); border: 1px solid #1f2937; border-radius: 12px; padding: 12px; min-height: 140px;
+    }
+    .panel h2 { margin: 0 0 8px; font-size: 18px; }
+    .shop-item {
+      display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+      padding: 8px; border: 1px solid #1f2937; border-radius: 10px; margin-bottom: 8px; background: #0b1324;
+    }
+    .shop-item small { color: #94a3b8; }
+    .grid {
+      display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; padding: 8px;
+    }
+    .tile {
+      background: var(--tile); border: 1px solid var(--tile-border); border-radius: 10px; min-height: 68px; position: relative; padding: 8px;
+      display: flex; flex-direction: column; justify-content: space-between; cursor: pointer;
+    }
+    .tile:hover { border-color: var(--accent); }
+    .tile.selected { outline: 2px solid var(--tile-sel); }
+    .tile .top { font-weight: 600; font-size: 12px; }
+    .tile .mid { font-size: 12px; color: #94a3b8; }
+    .tile .soil {
+      height: 6px; border-radius: 3px; background: var(--soil);
+    }
+    .soil.good { background: var(--good); }
+    .soil.mid { background: var(--mid); }
+    .soil.low { background: var(--low); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .log { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #9ca3af; max-height: 160px; overflow: auto; background: #0b1324; padding: 8px; border-radius: 8px; border: 1px solid #1f2937; }
+    .badge { padding: 2px 6px; border-radius: 6px; font-size: 11px; border: 1px solid #1f2937; background: #0b1324; color: #cbd5e1; }
+    .footer {
+      padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #1f2937; background: rgba(17,24,39,0.75);
+    }
+    .hint { color: #94a3b8; font-size: 12px; }
+    .danger { color: var(--danger); }
+    .success { color: var(--good); }
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Text Farm</h1>
+    <div class="stat money">$<span id="money">100</span></div>
+    <div class="stat time">Day <span id="day">1</span></div>
+    <div class="controls">
+      <select id="speed">
+        <option value="1000">x1 speed</option>
+        <option value="500">x2 speed</option>
+        <option value="250">x4 speed</option>
+      </select>
+      <button id="pause">Pause</button>
+      <button id="save">Save</button>
+      <button id="reset" class="danger">Reset</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>Seed shop and inventory</h2>
+      <div id="shop"></div>
+      <hr />
+      <div id="inventory"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Field</h2>
+      <div class="grid" id="field"></div>
+      <div class="hint">Tip: Click a tile to select it, then plant from inventory.</div>
+    </section>
+
+    <section class="panel">
+      <h2>Actions</h2>
+      <div id="selectedTileInfo" class="badge">No tile selected</div>
+      <div class="actions" style="margin-top:8px;">
+        <button id="plant" class="primary">Plant selected seed</button>
+        <button id="water">Water</button>
+        <button id="fertilize">Fertilize</button>
+        <button id="harvest">Harvest</button>
+        <button id="clear">Clear dead/old</button>
+      </div>
+      <hr />
+      <h2>Weather and events</h2>
+      <div id="weather" class="badge">Weather: Mild</div>
+      <div id="events" class="log"></div>
+    </section>
+  </main>
+
+  <div class="footer">
+    <div class="hint">Growth ticks happen once per “day” based on speed. Rain waters all tiles. Soil quality affects yield.</div>
+    <div class="hint">Autosaves each day. Reset starts fresh.</div>
+  </div>
+
+  <script>
+    // ------------------------------
+    // Game data
+    // ------------------------------
+    const SEEDS = [
+      {
+        id: 'wheat', name: 'Wheat',
+        buyPrice: 5, sellPrice: 12,
+        stages: 3, growDays: 3,
+        waterNeed: 1, fertBonus: 0.1,
+        desc: 'Fast staple crop. Low water need.'
+      },
+      {
+        id: 'corn', name: 'Corn',
+        buyPrice: 12, sellPrice: 28,
+        stages: 4, growDays: 5,
+        waterNeed: 2, fertBonus: 0.15,
+        desc: 'Moderate growth, decent yield.'
+      },
+      {
+        id: 'tomato', name: 'Tomato',
+        buyPrice: 20, sellPrice: 50,
+        stages: 5, growDays: 7,
+        waterNeed: 3, fertBonus: 0.25,
+        desc: 'Thirsty but valuable.'
+      }
+    ];
+
+    const GRID_W = 8;
+    const GRID_H = 6;
+
+    // Weather patterns
+    const WEATHER = [
+      { name: 'Mild', rainChance: 0.20, effect: 0 },
+      { name: 'Sunny', rainChance: 0.05, effect: +0.1 },  // faster growth, more thirst
+      { name: 'Cloudy', rainChance: 0.30, effect: -0.05 }, // slower growth
+      { name: 'Stormy', rainChance: 0.80, effect: -0.1 } // lots of rain, slower growth
+    ];
+
+    // ------------------------------
+    // Game state
+    // ------------------------------
+    let state = {
+      day: 1,
+      money: 100,
+      inventory: { wheat: 0, corn: 0, tomato: 0 },
+      selectedSeedId: null,
+      selectedTile: null,
+      speedMs: 1000,
+      paused: false,
+      weatherToday: WEATHER[0],
+      events: [],
+      tiles: [] // filled on init
+    };
+
+    // Tile model: {soil: 0..100, water: 0..3, plant: null|{id, dayPlanted, stage, wateredToday, fertilized, alive}}
+    function makeEmptyTile() {
+      return {
+        soil: 60 + Math.floor(Math.random() * 20), // 60-79
+        water: 0,
+        plant: null
+      };
+    }
+
+    // ------------------------------
+    // Persistence
+    // ------------------------------
+    const SAVE_KEY = 'text-farm-save';
+
+    function saveGame() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+        logEvent('Game saved.');
+      } catch (e) {
+        logEvent('Save failed.', 'danger');
+      }
+    }
+
+    function loadGame() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return false;
+        const loaded = JSON.parse(raw);
+        // Basic sanity: ensure tiles exist
+        if (!loaded.tiles || !Array.isArray(loaded.tiles) || loaded.tiles.length !== GRID_W * GRID_H) {
+          return false;
+        }
+        state = loaded;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function resetGame() {
+      state.day = 1;
+      state.money = 100;
+      state.inventory = { wheat: 0, corn: 0, tomato: 0 };
+      state.events = [];
+      state.weatherToday = WEATHER[0];
+      state.selectedSeedId = null;
+      state.selectedTile = null;
+      state.speedMs = 1000;
+      state.paused = false;
+      state.tiles = Array.from({ length: GRID_W * GRID_H }, makeEmptyTile);
+      renderAll();
+      logEvent('New season begins. Fresh start!');
+    }
+
+    // ------------------------------
+    // Utilities
+    // ------------------------------
+    function formatMoney(n) { return n.toFixed(0); }
+
+    function chance(p) { return Math.random() < p; }
+
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+    function tileIndexToXY(i) { return { x: i % GRID_W, y: Math.floor(i / GRID_W) }; }
+
+    function stageToEmoji(stage, stages) {
+      // Text icons for stages
+      if (stage <= 0) return '🌱';
+      if (stage < stages - 1) return '🌿';
+      if (stage === stages - 1) return '🌼';
+      return '🧺'; // ready to harvest indicator
+    }
+
+    function soilClass(soil) {
+      if (soil >= 70) return 'good';
+      if (soil >= 50) return 'mid';
+      return 'low';
+    }
+
+    function logEvent(msg, tone = 'info') {
+      const stamp = `Day ${state.day}: `;
+      state.events.unshift({ msg: stamp + msg, tone, t: Date.now() });
+      // keep short
+      state.events = state.events.slice(0, 50);
+      renderEvents();
+    }
+
+    // ------------------------------
+    // Core mechanics
+    // ------------------------------
+    function pickWeather() {
+      const w = WEATHER[Math.floor(Math.random() * WEATHER.length)];
+      state.weatherToday = w;
+      document.getElementById('weather').textContent = `Weather: ${w.name}`;
+      return w;
+    }
+
+    function applyRainIfAny() {
+      const w = state.weatherToday;
+      if (chance(w.rainChance)) {
+        state.tiles.forEach(t => { t.water = clamp(t.water + 1, 0, 3); });
+        logEvent('Rain falls across the farm. All tiles gained water.');
+      }
+    }
+
+    function dailyTick() {
+      if (state.paused) return;
+
+      // New day
+      state.day += 1;
+      pickWeather();
+      applyRainIfAny();
+
+      state.tiles.forEach((tile, idx) => {
+        // Natural water evaporation
+        tile.water = clamp(tile.water - 1, 0, 3);
+
+        if (tile.plant && tile.plant.alive) {
+          const plant = tile.plant;
+          const seed = SEEDS.find(s => s.id === plant.id);
+
+          // Growth modifier from weather
+          const weatherEffect = state.weatherToday.effect;
+
+          // Water requirement check
+          const hydrated = tile.water >= seed.waterNeed;
+          plant.wateredToday = hydrated;
+
+          // Growth progress
+          let progress = 1 / seed.growDays;
+          progress += weatherEffect; // may speed/slow slightly
+          progress = Math.max(progress, 0.05); // never stall entirely
+
+          // Fertilizer effect
+          if (plant.fertilized) {
+            progress += 0.05;
+            // Fertilizer gently improves soil
+            tile.soil = clamp(tile.soil + 1, 0, 100);
+          }
+
+          // If under-watered, slow and hurt soil
+          if (!hydrated) {
+            progress *= 0.5;
+            tile.soil = clamp(tile.soil - 2, 0, 100);
+          } else {
+            // Hydrated slightly improves soil
+            tile.soil = clamp(tile.soil + 0.5, 0, 100);
+          }
+
+          // Advance stage with accumulated “progress”
+          // We use a simple fractional stage accumulator stored in plant.stageProgress
+          plant.stageProgress = (plant.stageProgress || 0) + progress;
+          const newStage = Math.min(seed.stages, Math.floor(plant.stageProgress));
+          if (newStage > plant.stage) {
+            plant.stage = newStage;
+            logEvent(`${seed.name} advanced to stage ${plant.stage} on tile ${idx}.`);
+          }
+
+          // Death check: if soil is really low and under-watered, plant may die
+          if (tile.soil < 30 && !hydrated && chance(0.10)) {
+            plant.alive = false;
+            logEvent(`${seed.name} withered on tile ${idx}.`, 'danger');
+          }
+        }
+      });
+
+      // Autosave and re-render
+      saveGame();
+      renderAll();
+      document.getElementById('day').textContent = state.day;
+    }
+
+    function buySeed(id) {
+      const seed = SEEDS.find(s => s.id === id);
+      if (!seed) return;
+      if (state.money < seed.buyPrice) {
+        logEvent(`Not enough money to buy ${seed.name}.`, 'danger');
+        return;
+      }
+      state.money -= seed.buyPrice;
+      state.inventory[id] = (state.inventory[id] || 0) + 1;
+      logEvent(`Purchased 1 ${seed.name} seed for $${seed.buyPrice}.`);
+      renderMoney();
+      renderInventory();
+      saveGame();
+    }
+
+    function plantSelectedSeed() {
+      if (state.selectedTile === null) {
+        logEvent('Select a tile first.', 'warn');
+        return;
+      }
+      const tile = state.tiles[state.selectedTile];
+      if (tile.plant && tile.plant.alive) {
+        logEvent('Tile already has a growing plant.', 'warn');
+        return;
+      }
+      const id = state.selectedSeedId || pickFirstAvailableSeedId();
+      if (!id) {
+        logEvent('No seeds in inventory.', 'warn');
+        return;
+      }
+      if ((state.inventory[id] || 0) <= 0) {
+        logEvent('Selected seed not available.', 'warn');
+        return;
+      }
+      state.inventory[id] -= 1;
+      tile.plant = {
+        id, dayPlanted: state.day, stage: 0, stageProgress: 0, wateredToday: false, fertilized: false, alive: true
+      };
+      logEvent(`Planted ${id} on tile ${state.selectedTile}.`);
+      renderInventory();
+      renderField();
+      saveGame();
+    }
+
+    function pickFirstAvailableSeedId() {
+      for (const s of SEEDS) {
+        if ((state.inventory[s.id] || 0) > 0) return s.id;
+      }
+      return null;
+    }
+
+    function waterTile() {
+      if (state.selectedTile === null) { logEvent('Select a tile first.', 'warn'); return; }
+      const tile = state.tiles[state.selectedTile];
+      tile.water = clamp(tile.water + 1, 0, 3);
+      logEvent(`Watered tile ${state.selectedTile}.`);
+      renderField();
+      saveGame();
+    }
+
+    function fertilizeTile() {
+      if (state.selectedTile === null) { logEvent('Select a tile first.', 'warn'); return; }
+      const tile = state.tiles[state.selectedTile];
+      if (!tile.plant || !tile.plant.alive) { logEvent('No living plant to fertilize.', 'warn'); return; }
+      if (tile.plant.fertilized) { logEvent('Already fertilized.', 'warn'); return; }
+      // Cost of fertilizer scales with seed value
+      const cost = 5;
+      if (state.money < cost) { logEvent('Not enough money for fertilizer.', 'danger'); return; }
+      state.money -= cost;
+      tile.plant.fertilized = true;
+      tile.soil = clamp(tile.soil + 5, 0, 100);
+      logEvent(`Fertilized tile ${state.selectedTile} for $${cost}.`);
+      renderMoney();
+      renderField();
+      saveGame();
+    }
+
+    function harvestTile() {
+      if (state.selectedTile === null) { logEvent('Select a tile first.', 'warn'); return; }
+      const tile = state.tiles[state.selectedTile];
+      if (!tile.plant || !tile.plant.alive) { logEvent('Nothing to harvest.', 'warn'); return; }
+      const seed = SEEDS.find(s => s.id === tile.plant.id);
+      if (tile.plant.stage < seed.stages) { logEvent('Crop not ready yet.', 'warn'); return; }
+
+      // Yield influenced by soil and fertilizer
+      const soilFactor = 0.5 + (tile.soil / 100) * 0.5; // 0.5..1.0
+      const fertFactor = tile.plant.fertilized ? 1 + seed.fertBonus : 1;
+      const payout = Math.round(seed.sellPrice * soilFactor * fertFactor);
+
+      state.money += payout;
+      logEvent(`Harvested ${seed.name} for $${payout}.`);
+      // Clear plant but leave soil and water
+      tile.plant = null;
+      renderMoney();
+      renderField();
+      saveGame();
+    }
+
+    function clearTile() {
+      if (state.selectedTile === null) { logEvent('Select a tile first.', 'warn'); return; }
+      const tile = state.tiles[state.selectedTile];
+      if (!tile.plant) { logEvent('Tile already clear.', 'warn'); return; }
+      tile.plant = null;
+      logEvent(`Cleared tile ${state.selectedTile}.`);
+      renderField();
+      saveGame();
+    }
+
+    // ------------------------------
+    // Rendering
+    // ------------------------------
+    function renderMoney() {
+      document.getElementById('money').textContent = formatMoney(state.money);
+    }
+
+    function renderShop() {
+      const el = document.getElementById('shop');
+      el.innerHTML = '';
+      SEEDS.forEach(seed => {
+        const wrap = document.createElement('div');
+        wrap.className = 'shop-item';
+        wrap.innerHTML = `
+          <div>
+            <strong>${seed.name}</strong>
+            <div><small>${seed.desc}</small></div>
+            <div class="hint"><span class="badge">Buy $${seed.buyPrice}</span> 
+            <span class="badge">Sell $${seed.sellPrice}</span> 
+            <span class="badge">Stages ${seed.stages}</span> 
+            <span class="badge">Grow ${seed.growDays}d</span> 
+            <span class="badge">Water need ${seed.waterNeed}</span></div>
+          </div>
+          <div><button data-buy="${seed.id}">Buy</button></div>
+        `;
+        el.appendChild(wrap);
+      });
+      el.querySelectorAll('button[data-buy]').forEach(btn => {
+        btn.addEventListener('click', () => buySeed(btn.getAttribute('data-buy')));
+      });
+    }
+
+    function renderInventory() {
+      const el = document.getElementById('inventory');
+      const lines = SEEDS.map(s => {
+        const count = state.inventory[s.id] || 0;
+        const selected = state.selectedSeedId === s.id ? ' (selected)' : '';
+        return `<div class="shop-item">
+          <div><strong>${s.name}</strong> <small>x${count}${selected}</small></div>
+          <div>
+            <button data-select="${s.id}">Select</button>
+          </div>
+        </div>`;
+      }).join('');
+      el.innerHTML = `<h3 style="margin:0 0 8px;">Inventory</h3>${lines || '<div class="hint">No seeds yet. Buy some from the shop.</div>'}`;
+      el.querySelectorAll('button[data-select]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedSeedId = btn.getAttribute('data-select');
+          renderInventory();
+          logEvent(`Selected ${state.selectedSeedId} for planting.`);
+        });
+      });
+    }
+
+    function renderField() {
+      const field = document.getElementById('field');
+      field.innerHTML = '';
+      state.tiles.forEach((tile, i) => {
+        const div = document.createElement('div');
+        div.className = 'tile' + (state.selectedTile === i ? ' selected' : '');
+        const top = document.createElement('div');
+        top.className = 'top';
+        const mid = document.createElement('div');
+        mid.className = 'mid';
+        const bottom = document.createElement('div');
+        const plantText = (() => {
+          if (!tile.plant) return 'Empty';
+          const seed = SEEDS.find(s => s.id === tile.plant.id);
+          const emoji = stageToEmoji(tile.plant.stage, seed.stages);
+          const stageText = tile.plant.stage >= seed.stages ? 'Ready' : `Stage ${tile.plant.stage}/${seed.stages}`;
+          return `${seed.name} ${emoji} — ${stageText}`;
+        })();
+        top.textContent = plantText;
+        mid.textContent = `Soil ${Math.round(tile.soil)} | Water ${tile.water}`;
+        const soilBar = document.createElement('div');
+        soilBar.className = 'soil ' + soilClass(tile.soil);
+        bottom.appendChild(soilBar);
+
+        div.appendChild(top);
+        div.appendChild(mid);
+        div.appendChild(bottom);
+
+        div.addEventListener('click', () => {
+          state.selectedTile = i;
+          renderField();
+          renderSelectedInfo();
+        });
+
+        field.appendChild(div);
+      });
+    }
+
+    function renderSelectedInfo() {
+      const el = document.getElementById('selectedTileInfo');
+      if (state.selectedTile === null) {
+        el.textContent = 'No tile selected';
+        return;
+      }
+      const tile = state.tiles[state.selectedTile];
+      if (!tile.plant) {
+        el.textContent = `Tile ${state.selectedTile}: Empty | Soil ${Math.round(tile.soil)} | Water ${tile.water}`;
+      } else {
+        const seed = SEEDS.find(s => s.id === tile.plant.id);
+        const ready = tile.plant.stage >= seed.stages ? 'Ready to harvest' : `Stage ${tile.plant.stage}/${seed.stages}`;
+        el.textContent = `Tile ${state.selectedTile}: ${seed.name} | ${ready} | Soil ${Math.round(tile.soil)} | Water ${tile.water} | Fert ${tile.plant.fertilized ? 'Yes' : 'No'}`;
+      }
+    }
+
+    function renderEvents() {
+      const el = document.getElementById('events');
+      el.innerHTML = state.events.map(e => {
+        const cls = e.tone === 'danger' ? 'danger' : e.tone === 'warn' ? 'warn' : 'info';
+        return `<div class="${cls}">${e.msg}</div>`;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderMoney();
+      renderShop();
+      renderInventory();
+      renderField();
+      renderSelectedInfo();
+      renderEvents();
+      document.getElementById('day').textContent = state.day;
+      document.getElementById('weather').textContent = `Weather: ${state.weatherToday.name}`;
+    }
+
+    // ------------------------------
+    // Controls
+    // ------------------------------
+    function setSpeed(ms) {
+      state.speedMs = parseInt(ms, 10);
+      restartTicker();
+    }
+
+    let ticker = null;
+    function startTicker() {
+      stopTicker();
+      ticker = setInterval(dailyTick, state.speedMs);
+    }
+    function stopTicker() {
+      if (ticker) clearInterval(ticker);
+      ticker = null;
+    }
+    function restartTicker() {
+      if (!state.paused) startTicker();
+    }
+
+    // Bindings
+    document.getElementById('speed').addEventListener('change', (e) => setSpeed(e.target.value));
+    document.getElementById('pause').addEventListener('click', () => {
+      state.paused = !state.paused;
+      document.getElementById('pause').textContent = state.paused ? 'Resume' : 'Pause';
+      if (state.paused) stopTicker(); else startTicker();
+    });
+    document.getElementById('save').addEventListener('click', saveGame);
+    document.getElementById('reset').addEventListener('click', () => {
+      if (confirm('Reset your farm? This clears your saved game.')) {
+        localStorage.removeItem(SAVE_KEY);
+        resetGame();
+      }
+    });
+    document.getElementById('plant').addEventListener('click', plantSelectedSeed);
+    document.getElementById('water').addEventListener('click', waterTile);
+    document.getElementById('fertilize').addEventListener('click', fertilizeTile);
+    document.getElementById('harvest').addEventListener('click', harvestTile);
+    document.getElementById('clear').addEventListener('click', clearTile);
+
+    // ------------------------------
+    // Init
+    // ------------------------------
+    function init() {
+      state.tiles = Array.from({ length: GRID_W * GRID_H }, makeEmptyTile);
+      const loaded = loadGame();
+      if (!loaded) {
+        resetGame();
+      } else {
+        renderAll();
+        logEvent('Loaded saved game.');
+      }
+      pickWeather();
+      startTicker();
+    }
+    init();
+  </script>
+</body>
+</html>
